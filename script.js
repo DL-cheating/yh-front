@@ -612,7 +612,7 @@ const PAGES = {
 
     // 사라짐 시간을 바꾸면 styles.css 의 .onboarding__screen > * transition 도 같이 맞추기
     const SHOW_MS = 4000; // 로고 확대(2.5초) + 잠깐 머무름
-    const LEAVE_MS = 500; // 온보딩 → 인증 (사라짐)
+    const LEAVE_MS = 600; // 온보딩 → 인증 (사라짐)
 
     // 새로 시작: 이전 감독 세션 정리
     sessionStorage.removeItem("supervision-state");
