@@ -19,7 +19,10 @@
   // (723 기준이면 0.5배 정도로 너무 작아짐). 페이지별 세로 배치는 styles.css 의 .is-stacked 규칙
   const STACK_W = 430;
   const STACK_MAX_VW = 700;
-  const isStacked = (vw, vh) => vw <= STACK_MAX_VW && vh > vw;
+  // <html data-no-stack> 페이지(종료)는 모바일 배치 없이 늘 데스크톱 배치
+  const noStack = root.hasAttribute("data-no-stack");
+  const noScale = root.hasAttribute("data-no-scale");
+  const isStacked = (vw, vh) => !noStack && vw <= STACK_MAX_VW && vh > vw;
   // 모바일 배치로 바뀌는 순간 갑자기 커지지 않도록, 바뀌기 직전 배율(min(700, 높이) / 723)보다 크게 키우지 않음
   const stackMaxScale = (vh) => Math.min(STACK_MAX_VW, vh) / BASE_W;
 
@@ -28,9 +31,12 @@
     const vh = window.innerHeight;
     const stacked = isStacked(vw, vh);
     root.classList.toggle("is-stacked", stacked);
-    const scale = stacked
-      ? Math.min(vw / STACK_W, stackMaxScale(vh))
-      : Math.min(vw / BASE_W, vh / BASE_H, MAX_SCALE);
+    // <html data-no-scale> 페이지(종료)는 확대/축소 없이 늘 실제 크기(배율 1)
+    const scale = noScale
+      ? 1
+      : stacked
+        ? Math.min(vw / STACK_W, stackMaxScale(vh))
+        : Math.min(vw / BASE_W, vh / BASE_H, MAX_SCALE);
     root.style.setProperty("--scale", scale);
     root.style.setProperty("--stage-w", `${vw / scale}px`);
     root.style.setProperty("--stage-h", `${vh / scale}px`);

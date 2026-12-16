@@ -2513,7 +2513,7 @@ html.is-stacked .transfer__actions {
 
 /* ============================================================
  * 종료 (피그마 '종료' 770:3259)
- * - 제목 두 줄(22px Bold, 줄 간격 10) ↔ 캐릭터 30
+ * - 제목 두 줄(22px Bold, 줄 간격 10) ↔ 캐릭터 25
  * - 캐릭터 115×245 영역, 화면 아래 끝에 붙음 (피그마처럼 다리 아래는 잘림)
  * ============================================================ */
 .end {
@@ -2532,8 +2532,8 @@ html.is-stacked .transfer__actions {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  font-size: 22px;
+  gap: 0.4545em; /* 22px 일 때 10 */
+  font-size: var(--end-fs, 22px);
   font-weight: 700;
   text-align: center;
   white-space: nowrap;
@@ -2553,21 +2553,22 @@ html.is-stacked .transfer__actions {
   height: 163.43%;
   max-width: none;
 }
-/* 모바일 세로: 캐릭터 크기는 데스크톱과 같은 규칙 (배치가 바뀌는 순간 커지지 않게) */
 
-/* 종료 (데스크톱): 화면이 407 보다 길어져도 피그마와 같게
- * 제목 위 70 고정 → 30 → 캐릭터(화면 아래 끝까지). 캐릭터는 남는 높이만큼 비율 그대로 커짐
- * (제목 두 줄 높이 62 → 캐릭터 높이 = 화면 높이 - 70 - 62 - 30 = 화면 높이 - 162) */
-html:not(.is-stacked) .end {
+/* 종료: 모바일 배치·확대축소 없음 (end.html 의 <html data-no-stack data-no-scale>)
+ * 제목 위 최대 170, 캐릭터 170×362 고정으로 화면 아래 끝 (사이 간격은 최소 30, 화면 높이에 따라 늘어남) */
+.end {
   justify-content: flex-start;
-  padding-top: 70px;
+  /* 제목 글자: 기본 22px. 넓은 화면에서는 예전 배율처럼 커짐 (22 × min(폭/723, 높이/407), 최대 1.4배 = 30.8)
+   * 폰처럼 좁은 화면은 22px 그대로 */
+  --end-fs: clamp(22px, min(3.043vw, 5.405vh), 30.8px);
+  /* 기본은 제목 위 170. 창이 낮아져 캐릭터가 잘리려 하면 이 여백만 줄임 (최소 20)
+   * 화면 높이 - 제목(글자 크기 × 2.86) - 간격 30 - 캐릭터 362 */
+  padding-top: max(20px, min(170px, calc(var(--stage-h, 100vh) - 392px - var(--end-fs) * 2.86)));
 }
 .end__character {
-  /* 기본 115×245 (피그마). 화면이 기본(723×407)보다 가로·세로 모두 클 때만 그만큼 키움
-   * → 창 폭이나 높이를 줄이면 다른 요소와 같은 비율로 자연스럽게 작아짐 */
-  --end-k: max(1, min(var(--stage-hr, 1), var(--stage-wr, 1)));
-  height: calc(245px * var(--end-k));
-  width: calc(115px * var(--end-k));
+  /* 170×362 고정. 창 크기와 상관없이 커지거나 줄지 않음 */
+  height: 362px;
+  width: 170px;
 }
 
 /* 모바일 세로 말풍선: 바로 전 좁은 데스크톱 크기(8px)와 같게 → 화면을 줄일 때 커지지 않음 */
@@ -2589,8 +2590,8 @@ html.is-stacked .hint-bubble {
 .check-list__status > .check-btn {
   justify-self: center;
 }
-/* 종료 (데스크톱): 제목은 위 70, 캐릭터는 늘 화면 아래 끝 (사이 간격은 화면 높이에 따라 자연스럽게) */
-html:not(.is-stacked) .end__panel {
+/* 종료: 제목은 위 70, 캐릭터는 늘 화면 아래 끝 (사이 간격은 화면 높이에 따라 자연스럽게) */
+.end__panel {
   flex: 1 1 auto;
   justify-content: space-between;
 }
