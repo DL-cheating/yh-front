@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
+  <script src="../protect.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>시험 관리</title>
   <link rel="stylesheet" href="admin.css" />
@@ -36,6 +37,7 @@
     .exam-table .thead {
       display: grid;
       grid-template-columns: var(--cols);
+      justify-content: space-between; /* 표가 넓어지면 칸 사이 간격을 고르게 벌려 오른쪽 끝까지 */
       align-items: center;
       height: 41px;
       padding: 0 10px 0 14px;
@@ -64,8 +66,9 @@
     .exam-table .tr__inner {
       display: grid;
       grid-template-columns: var(--cols);
+      justify-content: space-between;
       align-items: center;
-      width: 914px;
+      width: 100%; /* 기본 914 (표 938 - 좌우 패딩), 넓은 화면에선 표 폭만큼 */
     }
 
     .exam-name {

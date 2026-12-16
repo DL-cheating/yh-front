@@ -10,13 +10,15 @@
 
   const MOBILE = 720; // 논리 폭이 이보다 좁으면 모바일 배치
   const FIXED = 1.0; // 좁은 화면(태블릿·모바일)에서 고정되는 배율 — Figma 크기 그대로
+  const ZOOM = 0.95; // 전체 배율: 위에서 정한 배율에 곱함 (1.0 = 원래 크기, 0.95 = 5% 작게)
 
   /**
    * 배율 s: 창이 좁아질 때 줄어들기만 하고, FIXED 에 닿으면 그 뒤로는 고정 (다시 커지지 않음)
    *  - sDesk : 1200x675 를 통째로 넣는 배율 (데스크톱 방식)
-   *  s = max(sDesk, min(FIXED, vh/675))
+   *  s = max(sDesk, min(FIXED, vh/675)) × ZOOM
    * 논리 폭 L = vw / s 가 1200 이상이면 캔버스 통째 배치, 미만이면 레이아웃을 다시 배치(fluid)
-   * → 창 폭 약 1200 이하부터 배율 1.0 고정, 요소 크기 그대로 레이아웃만 바뀜
+   * → 창 폭 약 1140(1200 × 0.95) 이하부터 배율 0.95 고정, 요소 크기 그대로 레이아웃만 바뀜
+   * ZOOM < 1 이면 넓은 창에서 캔버스가 창보다 작아져 가운데에 놓임(둘레는 여백)
    */
   function fit() {
     const app = document.querySelector(".app");
@@ -26,11 +28,13 @@
     const vh = window.innerHeight;
 
     const sDesk = Math.min(vw / W, vh / H);
-    const s = Math.max(sDesk, Math.min(FIXED, vh / H));
+    const s = Math.max(sDesk, Math.min(FIXED, vh / H)) * ZOOM;
     const L = vw / s;
     root.style.setProperty("--s", s); // body 에 붙는 팝업(시험 선택)도 같은 배율로
 
-    if (L >= W - 0.5) {
+    // ZOOM < 1 이면 캔버스(1200×675)를 통째로 줄이면 창 둘레가 비므로, 로그인·회원가입 외에는 fluid 배치로 창을 꽉 채움
+    const pinTop = app.hasAttribute("data-pin-top");
+    if (L >= W - 0.5 && (ZOOM >= 1 || pinTop)) {
       root.removeAttribute("data-fluid");
       root.dataset.mode = "desktop";
       app.style.zoom = "";
@@ -140,6 +144,14 @@
   }
 
   // 관리자 로그인: dummy/admin/admins.json 의 이메일·비밀번호와 비교
+  // 로그아웃: 관리자 로그인 정보를 지우고 감독관 앱의 인증 화면(코드 입력)으로 돌아감
+  // [백엔드] 서버 세션도 끊기: POST /api/auth/logout
+  function bindLogout() {
+    document.querySelectorAll("[data-logout]").forEach((a) =>
+      a.addEventListener("click", () => sessionStorage.removeItem("admin"))
+    );
+  }
+
   function bindLogin() {
     const form = document.querySelector("[data-login]");
     if (!form) return;
@@ -156,6 +168,14 @@
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       error.hidden = true;
+      const locked = () => {
+        const sec = YH_LIMIT.wait("admin-login");
+        if (!sec) return false;
+        error.textContent = `로그인 시도가 너무 많습니다. ${sec}초 뒤에 다시 시도해주세요.`;
+        error.hidden = false;
+        return true;
+      };
+      if (locked()) return;
       let admins = [];
       try {
         const res = await fetch("../dummy/admin/admins.json", { cache: "no-store" });
@@ -167,13 +187,23 @@
       }
       const id = email.value.trim().toLowerCase();
       // 마이페이지에서 비밀번호를 바꿨으면 그 비밀번호로 비교
-      const pwOf = (a) => localStorage.getItem("yh:admin-pw:" + a.email.toLowerCase()) || a.password;
-      const admin = admins.find((a) => a.email.toLowerCase() === id && pwOf(a) === form.elements.password.value);
+      const pwOf = (a) => localStorage.getItem("yh:admin-pw:" + a.email.toLowerCase()) || a.passwordHash;
+      let admin = admins.find((a) => a.email.toLowerCase() === id);
+      try {
+        if (admin && !(await YH_PW.verify(form.elements.password.value, pwOf(admin)))) admin = null;
+      } catch {
+        error.textContent = "비밀번호를 확인할 수 없습니다. localhost 또는 https 주소로 열어주세요.";
+        error.hidden = false;
+        return;
+      }
       if (!admin) {
+        YH_LIMIT.fail("admin-login");
+        if (locked()) return;
         error.textContent = "이메일 또는 비밀번호가 올바르지 않습니다.";
         error.hidden = false;
         return;
       }
+      YH_LIMIT.ok("admin-login");
       if (remember.checked) localStorage.setItem("adminEmail", admin.email);
       else localStorage.removeItem("adminEmail");
       sessionStorage.setItem("admin", JSON.stringify({ email: admin.email, name: admin.name, role: admin.role }));
@@ -603,7 +633,7 @@
                 <div class="divider"></div>
                 <div class="tr">
                   <span class="cell w35">${esc(s.seat)}</span><span class="cell-c w150">${esc(s.examNo)}</span><span class="cell-c w70">${esc(s.name)}</span><span class="cell-c w110">${esc(s.phone)}</span>
-                  <button class="add" type="button" aria-label="수험자 정보 보기" aria-expanded="false"><img src="../icon/plus.svg" alt="" /></button><span class="w23"></span>
+                  <span class="cell-c w25 roster-add"><button class="add" type="button" aria-label="수험자 정보 보기" aria-expanded="false"><img src="../icon/plus.svg" alt="" /></button></span>
                 </div>
                 <div class="roster-more" hidden>
                   <img class="roster-more__photo" src="../icon/student-photo.png" alt="${esc(s.name)} 증명사진" />
@@ -1111,14 +1141,30 @@
     return saved ? JSON.parse(saved) : [...data.reviewed];
   };
 
+  /* 결과 리포트가 생기는 조건 = 감독관 앱에서 영상·행동 기록 전송이 끝난 고사실이 있음 (성적과는 무관)
+     흐름: 관리자 코드 발급 → 감독관 인증 → 시험 정보 확인 → 수험생 정보 수정 → 시험 시작(촬영 + 고정 좌석 수험생 행동 기록)
+           → 영상·기록 전송 완료 → 관리자가 받아 결과 리포트
+     성적은 나중에 와도 됨: 성적 전에는 전체 수험생을 영상 검토 목록에 두고, 성적이 오면 검토 대상(합격선 이상 등)만 */
+  const reportReady = (x) =>
+    !!(forExam(DATA.reports, x) || forExam(DATA.events, x) || forExam(DATA.scores, x)) ||
+    ((forExam(DATA.progress, x) || { rooms: [] }).rooms.some((r) => r.video === "전송 완료"));
+
   function renderReport(x) {
     if (!document.querySelector(".screen__body--report")) return "";
     const score = forExam(DATA.scores, x);
-    // 감지 기록이 없어도 성적이 있으면 검토 대상은 보여줌
-    const data = forExam(DATA.reports, x) || (score ? { examId: x.examId, alerts: [], reviewed: [] } : null);
-    if (!data) return x.status === "예정" ? "시험이 끝나면 결과 리포트가 표시됩니다." : "이 시험의 결과 리포트가 없습니다.";
+    if (!reportReady(x)) {
+      if (x.status === "예정") return "시험이 끝나면 결과 리포트가 표시됩니다.";
+      return forExam(DATA.progress, x) ? "영상 전송이 끝나면 결과 리포트가 표시됩니다." : "이 시험의 결과 리포트가 없습니다.";
+    }
+    // 경고 기록·검토 상태가 아직 없어도 빈 값으로 리포트를 띄움
+    const data = forExam(DATA.reports, x) || { examId: x.examId, alerts: [], reviewed: [] };
     const roomSort = (a, b) => a.room.localeCompare(b.room, "ko", { numeric: true }) || seatSort(a, b);
-    const targets = score ? scoreRows(x, score).filter((r) => r.target).sort(roomSort) : [];
+    // 성적이 있으면 검토 대상(성적·검토 대상에서 정한 사람), 없으면 전체 수험생
+    const roster = DATA.rosters.find((o) => o.examId === x.examId);
+    const everyone = () => studentsOf(x).map((st) => ({ ...st, room: st.room || (roster && roster.room) || x.room }));
+    const targets = (score ? scoreRows(x, score).filter((r) => r.target) : everyone()).sort(roomSort);
+    const note = document.querySelector("[data-report-note]");
+    if (note) note.hidden = !!score;
     const reviewed = reviewedOf(x, data);
     const done = targets.filter((r) => reviewed.includes(r.examNo)).length;
     setSum("alerts", `${data.alerts.length}건`);
@@ -1203,14 +1249,28 @@
         })
         .join("")
     );
-    // 머리글은 스크롤 밖 → 행 목록 세로 스크롤바 폭만큼 머리글 칸을 왼쪽으로 맞춤
-    const fitHead = () => table.style.setProperty("--sb", box.offsetWidth - box.clientWidth + "px");
+    // 머리글은 스크롤 밖 → 행 목록 세로 스크롤바 폭(--sb)만큼 머리글 칸을 맞추고,
+    // 가로 스크롤바 높이(--sbh)만큼 행 목록을 늘려 8행이 그대로 보이게 함
+    const head = table.querySelector(".thead");
+    const fitHead = () => {
+      table.style.setProperty("--sb", box.offsetWidth - box.clientWidth + "px");
+      table.style.setProperty("--sbh", box.offsetHeight - box.clientHeight + "px");
+      head.scrollLeft = box.scrollLeft;
+    };
     fitHead();
+    requestAnimationFrame(fitHead); // --sbh 반영 후 한 번 더
     if (!table.dataset.fit) {
       table.dataset.fit = "1";
       window.addEventListener("resize", fitHead);
       // 탭이 숨겨져 있다가 보이면 그때 다시 잼
       new ResizeObserver(fitHead).observe(box);
+      // 가로 위치 맞추기: 행 목록을 밀면 머리글도, 머리글 위에서 (터치패드로) 밀면 행 목록도
+      box.addEventListener("scroll", () => {
+        if (head.scrollLeft !== box.scrollLeft) head.scrollLeft = box.scrollLeft;
+      });
+      head.addEventListener("scroll", () => {
+        if (box.scrollLeft !== head.scrollLeft) box.scrollLeft = head.scrollLeft;
+      });
     }
     const dd = document.querySelector("[data-log-sort]");
     if (dd && !dd.dataset.bound) {
@@ -1760,6 +1820,7 @@
   document.addEventListener("DOMContentLoaded", () => {
     renderSidebar();
     bindLogin();
+    bindLogout();
     bindPasswordRule();
     bindTableFiles();
     bindDateFields();

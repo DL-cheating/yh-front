@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
+  <script src="../protect.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>마이페이지</title>
   <link rel="stylesheet" href="admin.css" />
@@ -145,7 +146,7 @@
       <div class="screen__body screen__body--mypage">
         <div class="page-head">
           <h1 class="page-title">마이페이지</h1>
-          <a class="btn btn--h36" href="login.html">로그아웃</a>
+          <a class="btn btn--h36" href="../auth.html" data-logout>로그아웃</a>
         </div>
 
         <div class="account">
@@ -352,7 +353,7 @@
         const me = JSON.parse(sessionStorage.getItem("admin") || "null");
         const a = (me && list.find((x) => x.email.toLowerCase() === me.email.toLowerCase())) || list[0];
         const key = "yh:admin-pw:" + a.email.toLowerCase();
-        return { key, password: localStorage.getItem(key) || a.password };
+        return { key, hash: localStorage.getItem(key) || a.passwordHash };
       }
 
       // 현재 비밀번호: 입력할 때마다 맞으면 초록, 틀리면 빨강 (새 비밀번호 칸과 같은 방식)
@@ -365,7 +366,9 @@
         } catch {
           return hint(current, false, "관리자 정보를 불러오지 못했습니다. 로컬 서버로 열어주세요."), false;
         }
-        const ok = current.value === acc.password;
+        const typed = current.value;
+        const ok = await YH_PW.verify(typed, acc.hash);
+        if (typed !== current.value) return false; // 확인하는 사이에 더 입력함 → 마지막 입력의 결과만 표시
         hint(current, ok, ok ? "현재 비밀번호와 일치합니다." : "현재 비밀번호가 올바르지 않습니다.");
         return ok ? acc : false;
       }
@@ -379,11 +382,11 @@
         const acc = await checkCurrent(true);
         if (!acc) return current.focus();
         if (!rulesOk) return;
-        if (form.elements.password.value === acc.password) {
+        if (await YH_PW.verify(form.elements.password.value, acc.hash)) {
           hint(form.elements.password, false, "현재 비밀번호와 다른 비밀번호를 입력해주세요.");
           return form.elements.password.focus();
         }
-        localStorage.setItem(acc.key, form.elements.password.value);
+        localStorage.setItem(acc.key, await YH_PW.hash(form.elements.password.value));
         close();
         done.hidden = false;
       });

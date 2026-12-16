@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
+  <script src="../protect.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>결과 리포트</title>
   <link rel="stylesheet" href="admin.css" />
@@ -56,25 +57,47 @@
       display: none;
     }
 
-    /* 머리글은 스크롤 밖에 고정(배경은 오른쪽 끝까지), 그 아래 행 목록만 세로 스크롤
+    /* 스크롤은 행 목록(.log-rows) 하나가 가로·세로 모두 맡음
+       - 세로 스크롤바: 머리글 아래, 보이는 표의 오른쪽 끝 / 가로 스크롤바: 표 아래쪽
+       - 머리글은 스크롤 밖에 고정(배경은 오른쪽 끝까지), 가로 위치만 행 목록과 함께 움직임(admin.js renderLog)
+       - 머리글 위에서 터치패드로 가로로 밀어도 같이 움직임
        행은 8개까지 보임: 8행 × 40 + 행 사이 구분선 7 = 327 (머리글 바로 아래 구분선은 없음)
-       좁은 화면에서는 머리글·행이 함께 가로 스크롤 */
+       가로 스크롤바가 생기면 그 높이(--sbh)만큼 더해서 8행이 그대로 보이게 함 */
     .log-table {
-      overflow-x: auto;
-      overflow-y: hidden;
+      --tw: 924px; /* 표 내용 최소 폭: 이보다 좁으면 가로 스크롤 */
+      overflow: hidden;
     }
 
-    .log-table .thead,
-    .log-rows {
-      min-width: 924px;
+    /* admin.css 의 좁은 화면 규칙(html[data-fluid] .table > * 최소 폭)은 이 표에선 끔 → 상자는 표 폭, 안의 내용만 넓음 */
+    html[data-fluid] .log-table > *,
+    .log-table > * {
+      min-width: 0;
+    }
+
+    .log-table .thead {
+      overflow-x: auto;
+      overflow-y: hidden;
+      scrollbar-width: none; /* 머리글 자체 스크롤바는 숨김 (보이는 가로 스크롤바는 행 목록 하나) */
+    }
+
+    .log-table .thead::-webkit-scrollbar {
+      display: none;
     }
 
     .log-rows {
       display: flex;
       flex-direction: column;
-      max-height: 327px;
-      overflow-y: auto;
-      overscroll-behavior: contain;
+      max-height: calc(327px + var(--sbh, 0px));
+      overflow: auto;
+    }
+
+    /* 내용 최소 폭: 행은 --tw, 머리글은 세로 스크롤바 폭(--sb)만큼 더 → 둘의 가로 스크롤 끝이 같음 */
+    .log-rows > * {
+      min-width: var(--tw);
+    }
+
+    .log-table .thead > div {
+      min-width: calc(var(--tw) + var(--sb, 0px));
     }
 
     .log-table .thead > div,
@@ -83,7 +106,6 @@
       grid-template-columns: 40px 72px 92px repeat(7, minmax(56px, 1fr)) 64px; /* 이름 한글 5자 · 수험번호 10자리까지 */
       column-gap: 8px;
       align-items: center;
-      min-width: 924px;
       padding: 11px 22px;
       text-align: center;
       white-space: nowrap;
@@ -135,7 +157,7 @@
       margin: -4px -6px;
       padding: 4px 6px;
       border-radius: 6px;
-      text-align: left;
+      text-align: center; /* 드롭다운 항목은 모두 가운데 정렬 */
       transition: background-color 0.12s;
     }
 
@@ -526,6 +548,8 @@
             <div class="stat__row"><span class="stat__label">검토 완료</span><span class="stat__value c-green" data-sum="done">-</span></div>
           </div>
         </div>
+
+        <p class="muted-12" data-report-note hidden>성적이 아직 수신되지 않아 전체 수험생을 검토 대상으로 표시합니다. 성적이 수신되면 성적·검토 대상에서 정한 수험생만 남습니다.</p>
 
         <div class="report-work">
           <section class="tabs-bar">

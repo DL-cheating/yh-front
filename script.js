@@ -675,12 +675,26 @@ const PAGES = {
       if (busy) return;
       const code = input.value.trim();
 
+      const locked = () => {
+        const sec = YH_LIMIT.wait("auth-code");
+        if (sec) setResult("error", `시도가 너무 많습니다. ${sec}초 뒤에 다시 입력해주세요`);
+        return sec > 0;
+      };
+      if (locked()) return input.select();
+
+      // 코드의 역할(관리자가 발급할 때 정함): 관리자 → 관리자 로그인 / 감독관 → 시험 정보 확인
+      const who = SV_DATA.SUPERVISORS[code];
+      const isAdmin = !!who && who.role === "관리자";
+
       // 틀림: 빨간 테두리 + 빨간 문구
-      if (!SV.login(code)) {
-        setResult("error", "인증코드를 다시 입력해주세요");
+      // 감독관 코드만 감독 상태(시험·고사실·명단)를 만듦. 관리자 코드는 상태 없이 관리자 로그인으로
+      if (!who || (!isAdmin && !SV.login(code))) {
+        YH_LIMIT.fail("auth-code");
+        if (!locked()) setResult("error", "인증코드를 다시 입력해주세요");
         input.select();
         return;
       }
+      YH_LIMIT.ok("auth-code");
 
       // 맞음: 초록 테두리 + 초록 문구 + 바로 막대 바 채우기
       busy = true;
@@ -692,7 +706,8 @@ const PAGES = {
         progress.setAttribute("aria-valuenow", "100");
       });
       setTimeout(() => {
-        location.href = "supervision/exam-info.html";
+        // [백엔드] 코드 확인은 서버(POST /api/auth/code → { role, examId, room })로 교체
+        location.href = isAdmin ? "admin/login.html" : "supervision/exam-info.html";
       }, FILL_DURATION + 150);
     }
 

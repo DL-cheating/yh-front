@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
+  <script src="../protect.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>진행·전송 현황</title>
   <link rel="stylesheet" href="admin.css" />
@@ -20,7 +21,7 @@
       grid-template-columns: var(--cols);
       justify-content: space-between;
       align-items: center;
-      width: 914px;
+      width: 100%; /* 표 폭만큼: 칸 사이 간격이 고르게 벌어져 오른쪽 끝까지 */
       padding: 0 10px;
     }
 
@@ -42,7 +43,7 @@
       grid-template-columns: var(--cols);
       align-items: center;
       justify-content: space-between;
-      width: 938px;
+      width: 100%;
       padding: 11px 22px;
     }
 
