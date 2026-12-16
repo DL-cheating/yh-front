@@ -1,0 +1,14 @@
+[
+  {
+    "email": "test@example.com",
+    "password": "test1234",
+    "name": "홍길동",
+    "role": "운영 관리자"
+  },
+  {
+    "email": "seohyun.kim@example.com",
+    "password": "admin1234",
+    "name": "김서현",
+    "role": "운영 관리자"
+  }
+]

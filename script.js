@@ -102,9 +102,21 @@ function escapeHTML(value) {
     return JSON.parse(xhr.responseText);
   }
 
-  const codes = loadJSON("code/codes.json");
+  // 관리자 화면에서 고친 감독관 명단(수정·추가·코드 재발급)이 있으면 그것을 씀 (localStorage "yh:codes")
+  // → 재발급 뒤에는 예전 코드로는 들어올 수 없음
+  const savedCodes = localStorage.getItem("yh:codes");
+  const codes = savedCodes ? JSON.parse(savedCodes) : loadJSON("code/codes.json");
   const exams = loadJSON("exam/exams.json");
   const students = loadJSON("examinee/examinees.json");
+  // 시험·고사실별 명단 (관리자 화면에서 등록) — 없으면 기본 명단(examinees.json)
+  let rosters = [];
+  try {
+    rosters = loadJSON("examinee/rosters.json");
+  } catch (e) {
+    /* 없으면 기본 명단 */
+  }
+  const rosterOf = (examId, room) =>
+    (rosters.find((r) => r.examId === examId && r.room === room) || rosters.find((r) => r.examId === examId) || {}).examinees || students;
   const seatMaps = loadJSON("camera/seat-map.json");
 
   // { "시험ID": { title, datetime, site, siteShort, room, students } }
@@ -123,7 +135,7 @@ function escapeHTML(value) {
   // { "시험ID": { columns, rows, area } } — 웹캠 화면 속 좌석 위치 (SV_SEATCAM 참고)
   const SEAT_MAPS = Object.fromEntries(seatMaps.map(({ examId, ...m }) => [examId, m]));
 
-  window.SV_DATA = { EXAMS, SUPERVISORS, DEFAULT_CODE, SEAT_MAPS };
+  window.SV_DATA = { EXAMS, SUPERVISORS, DEFAULT_CODE, SEAT_MAPS, rosterOf };
 
   /**
    * 좌석 배치도: 수험생 목록으로 교탁 + 열(A~) x 번호(1~) 칸을 그림
@@ -179,10 +191,10 @@ function escapeHTML(value) {
         datetime: exam.datetime,
         site: exam.site,
         siteShort: exam.siteShort,
-        room: exam.room,
+        room: sup.room || exam.room, // 관리자가 배정한 고사실
       },
-      // 입실 여부 / 안경 유무 디폴트: 미입실 / 미착용
-      students: exam.students.map((s) => ({ ...s, present: false, glasses: false })),
+      // 입실 여부 / 안경 유무 디폴트: 미입실 / 미착용 — 명단은 그 시험(·고사실)의 것
+      students: SV_DATA.rosterOf(sup.examId, sup.room || exam.room).map((s) => ({ ...s, present: false, glasses: false })),
       // 카메라 점검: wait | running | done | missing | fail
       checks: { camera: "wait", face: "wait", storage: "wait" },
       faceMissing: [],
@@ -558,7 +570,8 @@ function escapeHTML(value) {
     const wrap = document.createElement("div");
     if (modal) wrap.className = "popup-backdrop";
     wrap.innerHTML = markup(counts);
-    container.appendChild(wrap);
+    // 모달은 body 에 붙여 창 전체를 50% 검정으로 덮음
+    (modal ? document.body : container).appendChild(wrap);
 
     const close = () => {
       wrap.remove();
@@ -869,7 +882,7 @@ const PAGES = {
       const fit = !!BTN_LABEL[key];
       const cls = fit ? " check-btn--fit" : v.wide ? " check-btn--wide" : "";
       el.innerHTML = `
-        <span class="pill pill--${v.pill}"><img src="assets/dot-${v.pill}.svg" alt="" />${v.text}</span>
+        <span class="pill pill--${v.pill}"><img src="../icon/status-dot-${v.pill}.svg" alt="" />${v.text}</span>
         <button type="button" class="check-btn${cls}" data-run="${key}" ${v.disabled ? "disabled" : ""}>${BTN_LABEL[key] || v.btn}</button>`;
     }
 
