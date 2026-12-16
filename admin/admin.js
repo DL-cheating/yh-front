@@ -450,10 +450,10 @@
   }
 
   /* ---------- 더미 데이터: 감독관 앱과 같은 dummy/ 폴더 ----------
-     시험 dummy/exam/exams.json · 수험생 dummy/examinee/examinees.json(+ 다른 시험 rosters.json) · 감독관 코드 dummy/code/codes.json
+     시험 dummy/exam/exams.json · 수험생 dummy/examinee/student1~5.json (시험마다 하나) · 감독관 코드 dummy/code/codes.json
      진행 dummy/progress/progress.json · 성적 dummy/score/scores.json · 결과 dummy/report/reports.json
      관리자에서 보는 시험·명단·코드가 감독관 앱에 그대로 쓰임 */
-  let DATA = { exams: [], byId: {}, students: [], rosters: [], codes: [], progress: [], scores: [], reports: [], events: [] };
+  let DATA = { exams: [], byId: {}, rosters: [], codes: [], progress: [], scores: [], reports: [], events: [] };
 
   const getJSON = (path) =>
     fetch("../dummy/" + path).then((res) => {
@@ -478,19 +478,18 @@
     const optional = (path) => getJSON(path).catch(() => []);
     return Promise.all([
       getJSON("exam/exams.json"),
-      getJSON("examinee/examinees.json"),
       getJSON("code/codes.json"),
-      optional("examinee/rosters.json"),
+      Promise.all([1, 2, 3, 4, 5].map((n) => optional(`examinee/student${n}.json`))).then((files) => files.flat()),
       optional("progress/progress.json"),
       optional("score/scores.json"),
-      optional("report/reports.json"), // [백엔드] 행동 감지 기록·검토 상태 → 아래 "수험생별 영상 검토" 주석의 API 로 교체
+      optional("report/reports.json"), // [백엔드] 검토 상태 → 아래 "검토 완료" 주석의 API 로 교체
       optional("report/events.json"), // [백엔드] 행동 기록 원본(타임스탬프) → 아래 "전체 기록" 주석의 API 로 교체
-    ]).then(([exams, students, codes, rosters, progress, scores, reports, events]) => {
+    ]).then(([exams, codes, rosters, progress, scores, reports, events]) => {
       const list = exams.map(enrichExam);
       // 관리자가 고친 감독관 명단이 있으면 그것으로
       const saved = localStorage.getItem(CODES_KEY);
       if (saved) codes = JSON.parse(saved);
-      DATA = { exams: list, byId: Object.fromEntries(list.map((x) => [x.examId, x])), students, rosters, codes, progress, scores, reports, events };
+      DATA = { exams: list, byId: Object.fromEntries(list.map((x) => [x.examId, x])), rosters, codes, progress, scores, reports, events };
     });
   }
 
@@ -502,16 +501,21 @@
     return DATA.byId[id] || DATA.byId[(DATA.codes[0] || {}).examId] || DATA.exams[0] || null;
   }
 
-  // 시험별 수험자 명단: examinee/rosters.json 에 있으면 그것,
-  // 없으면 examinee/examinees.json (감독관 앱이 지금 쓰는 명단 = 감독관 코드가 배정된 시험)
+  // 시험의 수험자 전체 (고사실별 명단을 합치고 각자 room 을 붙임): examinee/student1~5.json
   function studentsOf(x) {
     if (!x) return [];
-    const r = DATA.rosters.find((o) => o.examId === x.examId);
-    if (r) return r.examinees;
-    return !DATA.codes.length || DATA.codes.some((c) => c.examId === x.examId) ? DATA.students : [];
+    return DATA.rosters.filter((o) => o.examId === x.examId).flatMap((r) => r.examinees.map((s) => ({ ...s, room: r.room })));
   }
 
-  const seatSort = (a, b) => a.seat[0].localeCompare(b.seat[0]) || Number(a.seat.slice(1)) - Number(b.seat.slice(1));
+  // 시험 상세·명단 화면에서 보고 있는 고사실 (고사실 드롭다운에서 고른 값, 기본은 시험의 고사실)
+  const roomOfPage = (x) => sessionStorage.getItem("room:" + x.examId) || x.room;
+  const studentsInRoom = (x) => (x ? studentsOf(x).filter((s) => roomKey(s.room) === roomKey(roomOfPage(x))) : []);
+
+  // 고사실 → 좌석 순
+  const seatSort = (a, b) =>
+    String(a.room || "").localeCompare(String(b.room || ""), "ko", { numeric: true }) ||
+    a.seat[0].localeCompare(b.seat[0]) ||
+    Number(a.seat.slice(1)) - Number(b.seat.slice(1));
 
   /* 시험 관리: 요약 카드 · 목록 · 개수 · 검색 */
   const LIST_BADGE = { "예정": "badge--gray", "진행 중": "badge--blue", "진행 완료": "badge--green" };
@@ -566,20 +570,21 @@
     if (!fields.length && !form) return;
     const x = pageExam();
     if (!x) return;
-    const n = studentsOf(x).length;
+    const n = studentsInRoom(x).length;
+    const room = roomOfPage(x);
     const sv = DATA.codes.filter((c) => c.examId === x.examId);
     const values = {
       title: x.title,
       datetime: x.datetime,
       site: x.site,
-      room: x.room,
+      room,
       summary: `${x.site} · ${x.date} ${x.time}`,
-      roomSeats: `${x.room} · ${n || SEATS}석`, // 명단이 없으면 좌석 배치(5행 4열) 기준
-      roomCount: `${x.room} · 등록 수험자 ${n}명`,
-      rosterFile: n ? `${x.room}_수험자명단.xlsx` : "업로드한 명단 파일이 없습니다.",
+      roomSeats: `${room} · ${n || SEATS}석`, // 명단이 없으면 좌석 배치(5행 4열) 기준
+      roomCount: `${room} · 등록 수험자 ${n}명`,
+      rosterFile: n ? `${room}_수험자명단.xlsx` : "업로드한 명단 파일이 없습니다.",
       svFile: `${x.siteShort}_감독관명단.xlsx`,
       checked: n ? `${n}명 확인 · 오류 0건` : null, // 명단이 없으면 배지 숨김
-      target: `대상 수험실: ${x.room}`,
+      target: `대상 수험실: ${room}`,
       svSummary: `총 ${sv.length}명 · 발급 완료 ${sv.length}명 · 미발급 0명`,
     };
     fields.forEach((el) => {
@@ -590,10 +595,11 @@
       if (el.classList.contains("select")) setLabel(el, v); // 드롭다운 버튼은 화살표 유지
       else el.textContent = v;
     });
-    document.querySelectorAll("[data-seat-chart]").forEach((el) => el.setAttribute("aria-label", `${x.room} 좌석 배치도`));
+    document.querySelectorAll("[data-seat-chart]").forEach((el) => el.setAttribute("aria-label", `${room} 좌석 배치도`));
 
     // 수험실 설정: 고사장의 1고사실 ~ N고사실
     document.querySelectorAll("[data-room-options]").forEach((menu) => {
+      if (menu.childElementCount) return; // 다시 그릴 때는 만들어 둔 드롭다운을 유지
       const n = x.rooms || parseInt(x.room, 10) || 1;
       menu.innerHTML = Array.from({ length: n }, (_, i) => `<button class="dd__opt">${i + 1}고사실</button>`).join("");
     });
@@ -613,7 +619,7 @@
 
   /* 수험자 명단 표 (시험 상세 · 명단 등록) + "+ 눌렀을 때" 정보 */
   function renderRoster() {
-    const list = studentsOf(pageExam());
+    const list = studentsInRoom(pageExam());
     // 명단이 있으면 "명단 수정"만, 없으면 "명단 등록"만
     document.querySelectorAll("[data-roster-action]").forEach((btn) => {
       btn.hidden = (btn.dataset.rosterAction === "edit") !== list.length > 0;
@@ -646,6 +652,21 @@
           )
           .join("")
       );
+    });
+  }
+
+  // 고사실을 고르면 그 고사실의 명단·좌석 배치도로 다시 그림
+  function bindRoomSelect() {
+    const menu = document.querySelector("[data-room-options]");
+    if (!menu) return;
+    menu.closest(".dd").addEventListener("dd-change", (e) => {
+      const x = pageExam();
+      sessionStorage.setItem("room:" + x.examId, e.detail.value);
+      renderExamInfo();
+      document.querySelectorAll(".roster-table").forEach(clearRows);
+      renderRoster();
+      bindSeatCharts();
+      bindRosterMore();
     });
   }
 
@@ -938,11 +959,8 @@
     const card = rdModal.querySelector(".rd");
     const state = roomState(r);
     const sups = DATA.codes.filter((c) => c.examId === x.examId && c.room === r.room);
-    // 행동 감지: 결과 리포트 감지 기록 중 이 수험실 수험자 (수험번호 → 수험실은 성적 데이터로)
-    const rep = forExam(DATA.reports, x);
-    const score = forExam(DATA.scores, x);
-    const roomOf = Object.fromEntries((score ? score.results : []).map((s) => [s.examNo, s.room]));
-    const alerts = rep ? rep.alerts.filter((a) => (roomOf[a.examNo] || x.room) === r.room).length : null;
+    // 행동 감지: 행동 기록(events.json) 중 이 수험실 것 (수험실 값이 없는 기록은 시험의 기본 수험실)
+    const alerts = forExam(DATA.events, x) ? logEvents(x).filter((e) => (e.room || x.room) === r.room).length : null;
     const steps = r.steps || {};
     const STEP = [
       ["captureStart", "촬영 시작"],
@@ -1156,18 +1174,16 @@
       if (x.status === "예정") return "시험이 끝나면 결과 리포트가 표시됩니다.";
       return forExam(DATA.progress, x) ? "영상 전송이 끝나면 결과 리포트가 표시됩니다." : "이 시험의 결과 리포트가 없습니다.";
     }
-    // 경고 기록·검토 상태가 아직 없어도 빈 값으로 리포트를 띄움
-    const data = forExam(DATA.reports, x) || { examId: x.examId, alerts: [], reviewed: [] };
+    // 검토 상태가 아직 없어도 빈 값으로 리포트를 띄움
+    const data = forExam(DATA.reports, x) || { examId: x.examId, reviewed: [] };
     const roomSort = (a, b) => a.room.localeCompare(b.room, "ko", { numeric: true }) || seatSort(a, b);
     // 성적이 있으면 검토 대상(성적·검토 대상에서 정한 사람), 없으면 전체 수험생
-    const roster = DATA.rosters.find((o) => o.examId === x.examId);
-    const everyone = () => studentsOf(x).map((st) => ({ ...st, room: st.room || (roster && roster.room) || x.room }));
-    const targets = (score ? scoreRows(x, score).filter((r) => r.target) : everyone()).sort(roomSort);
+    const targets = (score ? scoreRows(x, score).filter((r) => r.target) : studentsOf(x)).sort(roomSort);
     const note = document.querySelector("[data-report-note]");
     if (note) note.hidden = !!score;
     const reviewed = reviewedOf(x, data);
     const done = targets.filter((r) => reviewed.includes(r.examNo)).length;
-    setSum("alerts", `${data.alerts.length}건`);
+    setSum("alerts", `${logEvents(x).length}건`);
     setSum("targets", `${targets.length}명`);
     setSum("waiting", `${targets.length - done}명`);
     setSum("done", `${done}명`);
@@ -1224,7 +1240,7 @@
       const mine = events.filter((e) => e.examNo === s.examNo);
       const counts = Object.fromEntries(BEHAVIORS.map((b) => [b.key, mine.filter((e) => e.behavior === b.key).length]));
       const total = BEHAVIORS.reduce((sum, b) => sum + behaviorPoints(b, counts[b.key]), 0);
-      return { seat: s.seat, name: s.name, examNo: s.examNo, counts, total };
+      return { room: s.room, seat: s.seat, name: s.name, examNo: s.examNo, counts, total };
     });
   }
 
@@ -1244,7 +1260,7 @@
             return `<span class="${n ? "" : "log-zero"}">${n}</span>`;
           }).join("");
           return `<div class="divider"></div><div class="tr"><div>
-              <span class="seat">${esc(r.seat)}</span><span>${esc(r.name)}</span><span>${esc(r.examNo)}</span>${cells}<span class="log-total">${r.total}점</span>
+              <span>${esc(r.room)}</span><span class="seat">${esc(r.seat)}</span><span>${esc(r.name)}</span><span>${esc(r.examNo)}</span>${cells}<span class="log-total">${r.total}점</span>
             </div></div>`;
         })
         .join("")
@@ -1297,9 +1313,9 @@
      │    - 전송 중·실패면 영상 자리에 상태 안내 (진행·전송 현황의 상태와 같음)
      │
      │ 2) 행동 감지 기록 (수험생 단위 — 감독관 앱이 감지한 행동이 전부 기록됨)
-     │    GET /api/exams/{examId}/alerts?examNo={수험번호}
-     │    → [{ time: "10:20:26", action: "옆 사람과 대화 의심", seat, name, examNo, room }]
-     │    - 지금 더미(dummy/report/reports.json 의 alerts)와 같은 모양 → rvAlerts() 만 바꾸면 됨
+     │    전체 기록과 같은 원본을 씀: GET /api/exams/{examId}/events (위 "전체 기록" 메모)
+     │    → events: [{ time: "10:20:26", behavior: "look", seat, name, examNo, room }]
+     │    - 지금 더미(dummy/report/events.json)와 같은 모양 → logEvents() 만 바꾸면 됨
      │    - 감지 구간 한 줄 = 기록 하나. 누르면 영상의 (time - startedAt) 초로 이동
      │
      │ 3) 재생: 지금의 가짜 타이머(RV.t, setInterval) 대신 <video> 를 씀
@@ -1370,8 +1386,15 @@
   }
 
   const rvPerson = () => RV.ctx.targets.find((r) => r.examNo === RV.sel);
-  // [백엔드] 수험생의 행동 감지 기록 → GET /api/exams/{examId}/alerts?examNo= 결과로 교체 (모양 같음)
-  const rvAlerts = (p) => (p ? RV.ctx.data.alerts.filter((a) => a.examNo === p.examNo).sort((a, b) => a.time.localeCompare(b.time)) : []);
+  // 수험생의 감지 구간 = 전체 기록 표와 같은 행동 기록(events.json), 행동 이름은 BEHAVIORS 의 label
+  const behaviorLabel = (key) => (BEHAVIORS.find((b) => b.key === key) || { label: key }).label;
+  const rvAlerts = (p) =>
+    p
+      ? logEvents(RV.ctx.x)
+          .filter((e) => e.examNo === p.examNo)
+          .sort((a, b) => a.time.localeCompare(b.time))
+          .map((e) => ({ ...e, action: behaviorLabel(e.behavior) }))
+      : [];
   // [백엔드] 영상 길이 → video.duration
   const rvDur = (p) => Math.max(1, rvAlerts(p).length) * RV_CLIP;
 
@@ -1758,7 +1781,7 @@
   }
 
   /* 좌석 배치도: 감독관 앱(script.js SV_SEATS.render)과 같은 방식
-     수험생 명단(dummy/examinee/examinees.json)으로 교탁 + 열(A~) x 번호(1~) 칸을 그림 */
+     수험생 명단(dummy/examinee/student1~5.json)으로 교탁 + 열(A~) x 번호(1~) 칸을 그림 */
   const esc = (v) =>
     String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -1787,7 +1810,7 @@
 
   function bindSeatCharts() {
     document.querySelectorAll("[data-seat-chart]").forEach((el) => {
-      const list = studentsOf(pageExam());
+      const list = studentsInRoom(pageExam());
       // 명단이 없으면 좌석 배치도 자리를 통째로 숨김 (안내 문구 없이, 그 영역만큼 줄어듦)
       const box = el.closest(".seatmap") || el;
       box.hidden = !list.length;
@@ -1840,6 +1863,7 @@
         bindToggles();
         bindExamPicker();
         bindDropdowns();
+        bindRoomSelect();
         bindRosterMore();
         bindRefresh();
         bindSupervisors();

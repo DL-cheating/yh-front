@@ -64,7 +64,7 @@
        행은 8개까지 보임: 8행 × 40 + 행 사이 구분선 7 = 327 (머리글 바로 아래 구분선은 없음)
        가로 스크롤바가 생기면 그 높이(--sbh)만큼 더해서 8행이 그대로 보이게 함 */
     .log-table {
-      --tw: 924px; /* 표 내용 최소 폭: 이보다 좁으면 가로 스크롤 */
+      --tw: 996px; /* 표 내용 최소 폭: 이보다 좁으면 가로 스크롤 */
       overflow: hidden;
     }
 
@@ -103,7 +103,7 @@
     .log-table .thead > div,
     .log-table .tr > div {
       display: grid;
-      grid-template-columns: 40px 72px 92px repeat(7, minmax(56px, 1fr)) 64px; /* 이름 한글 5자 · 수험번호 10자리까지 */
+      grid-template-columns: 64px 40px 72px 92px repeat(7, minmax(56px, 1fr)) 64px; /* 이름 한글 5자 · 수험번호 10자리까지 */
       column-gap: 8px;
       align-items: center;
       padding: 11px 22px;
@@ -116,7 +116,7 @@
       text-align: left;
     }
 
-    /* 칸이 11개라 다른 표(행 14px·머리글 13px)보다 한 단계 작게 */
+    /* 칸이 12개라 다른 표(행 14px·머리글 13px)보다 한 단계 작게 */
     .log-table .tr > div {
       font-size: 13px;
       line-height: 18px;
@@ -580,6 +580,7 @@
             <div class="table log-table">
               <div class="thead">
                 <div>
+                  <span>고사실</span>
                   <span>좌석</span>
                   <span>이름</span>
                   <span>수험번호</span>

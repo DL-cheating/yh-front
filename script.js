@@ -86,7 +86,7 @@ function escapeHTML(value) {
 /* 감독관/관리자 코드 → 시험 정보 / 수험생 명단
  * 코드: yh-web/dummy/code/codes.json
  * 시험 정보: yh-web/dummy/exam/exams.json
- * 수험생: yh-web/dummy/examinee/examinees.json
+ * 수험생: yh-web/dummy/examinee/student1~5.json
  * 웹캠 좌석 영역: yh-web/dummy/camera/seat-map.json
  */
 (function () {
@@ -107,21 +107,17 @@ function escapeHTML(value) {
   const savedCodes = localStorage.getItem("yh:codes");
   const codes = savedCodes ? JSON.parse(savedCodes) : loadJSON("code/codes.json");
   const exams = loadJSON("exam/exams.json");
-  const students = loadJSON("examinee/examinees.json");
-  // 시험·고사실별 명단 (관리자 화면에서 등록) — 없으면 기본 명단(examinees.json)
-  let rosters = [];
-  try {
-    rosters = loadJSON("examinee/rosters.json");
-  } catch (e) {
-    /* 없으면 기본 명단 */
-  }
+  // 시험·고사실별 명단: 시험마다 파일 하나 (student1 = 582회 … student5 = 586회)
+  const rosters = [1, 2, 3, 4, 5].flatMap((n) => loadJSON(`examinee/student${n}.json`));
+  const roomKey = (v) => String(v || "").replace(/\s|고사실/g, ""); // "21고사실" / "21" → "21"
+  // 그 고사실 명단이 없으면 빈 명단 (다른 고사실의 명단은 쓰지 않음)
   const rosterOf = (examId, room) =>
-    (rosters.find((r) => r.examId === examId && r.room === room) || rosters.find((r) => r.examId === examId) || {}).examinees || students;
+    (rosters.find((r) => r.examId === examId && roomKey(r.room) === roomKey(room)) || { examinees: [] }).examinees;
   const seatMaps = loadJSON("camera/seat-map.json");
 
-  // { "시험ID": { title, datetime, site, siteShort, room, students } }
+  // { "시험ID": { title, datetime, site, siteShort, room } }
   const EXAMS = Object.fromEntries(
-    exams.map(({ examId, ...info }) => [examId, { ...info, students }])
+    exams.map(({ examId, ...info }) => [examId, info])
   );
 
   // { "코드": { name, role, examId } }
@@ -1172,6 +1168,31 @@ const PAGES = {
     let unread = 0;
 
 
+    /* ---------- 경고 카드 ---------- */
+    // 이 행동일 때만 카드를 띄움 (다른 행동은 알림 목록·박스에만)
+    const WARNING_ACTIONS = ["종료 후 작성", "쪽지 사용", "물건 건네기", "휴대폰 사용", "두리번거리기"];
+    let warningTimer = null;
+
+    function showWarning({ action, seat, name, examNo }) {
+      if (!WARNING_ACTIONS.includes(action)) return;
+      $("warning-action").textContent = action;
+      $("warning-seat").textContent = seat;
+      $("warning-name").textContent = name;
+      $("warning-no").textContent = examNo;
+      $("warning").hidden = false;
+      clearTimeout(warningTimer);
+      warningTimer = setTimeout(() => ($("warning").hidden = true), FLAG_MS);
+    }
+
+    // 모양 확인용: live.html?alert=demo → 5개 행동의 카드를 차례로 띄움 (알림 목록에는 남기지 않음)
+    if (new URLSearchParams(location.search).get("alert") === "demo") {
+      const student = presentStudents[0] || state.students[0];
+      let i = 0;
+      const next = () => student && showWarning({ ...student, action: WARNING_ACTIONS[i++ % WARNING_ACTIONS.length] });
+      next();
+      setInterval(next, FLAG_MS);
+    }
+
     function onDetect({ action, faceIndex }) {
       if (faceIndex >= 0) flags.set(faceIndex, { action, until: Date.now() + FLAG_MS });
 
@@ -1185,6 +1206,7 @@ const PAGES = {
         examNo: student.examNo,
       };
       alerts.unshift(alert);
+      showWarning(alert);
       if (!panelOpen) unread += 1;
 
       state = SV.update((s) => (s.session.alerts = alerts));
@@ -1253,6 +1275,8 @@ const PAGES = {
     async function finish() {
       $("control-btn").disabled = true;
       stopDetector();
+      clearTimeout(warningTimer);
+      $("warning").hidden = true;
       stopClock();
       await stopRecording();
 

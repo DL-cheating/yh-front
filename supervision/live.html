@@ -52,6 +52,19 @@
       <video class="live-view__video" id="cam-video" muted playsinline hidden></video>
       <div class="faces" id="faces"></div>
 
+      <!-- 행동 경고 카드: 종료 후 작성·쪽지 사용·물건 건네기·휴대폰 사용·두리번거리기 (script.js showWarning) -->
+      <div class="warning" id="warning" role="alert" hidden>
+        <b class="warning__head">해당 학생에게 주의를 주십시오</b>
+        <div class="warning__body">
+          <b id="warning-action"></b>
+          <div class="warning__who">
+            <b class="warning__seat" id="warning-seat"></b>
+            <b class="warning__name" id="warning-name"></b>
+            <b class="warning__no" id="warning-no"></b>
+          </div>
+        </div>
+      </div>
+
       <!-- 촬영 시작 → 시험 시작 → 시험 종료 → 촬영 종료 -->
       <button type="button" class="rec-btn" id="control-btn">
         <span class="rec-btn__icon"><img id="control-icon" src="../icon/video.svg" alt="" /></span>
